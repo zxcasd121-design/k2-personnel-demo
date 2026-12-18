@@ -54,6 +54,17 @@ nav .primary{font-size:13px;gap:5px}
 }
 @media(max-width:375px){nav .primary svg,nav>button svg{display:none}.brand{gap:5px}.brand small{font-size:10px}.brand b{font-size:14px}.brand .icon{width:30px}.brand .icon svg{width:22px}.lower h2{font-size:16px}}
 @media(min-width:1051px){.hero>img{width:min(54%,570px)}}
+.week table{border-collapse:separate;border-spacing:4px;text-align:center;table-layout:fixed;min-width:990px}
+.week td,.week th{padding:4px;white-space:normal;background:#f7f9fc;border:0;border-radius:9px}
+.week th{background:#344696;color:white;padding:11px}
+.week tr>*:first-child{position:sticky;left:0;z-index:1;font-weight:bold;box-shadow:2px 0 4px #24304b12;width:99px}
+.week .period{display:block;white-space:normal;overflow-wrap:anywhere;width:100%;padding:10px 4px;background:#eaf0ff;color:#34489c;border-radius:9px;font-weight:400}
+.week .period small{margin:4px 0;color:inherit}
+.week button.period:hover,.week button.period:focus-visible{background:#374bc0;color:white}
+.week .assigned{background:#cff5e8;color:#08634e}
+.week strong{display:block;margin-top:7px;border-top:1px solid #86cfb7;padding-top:5px}
+.week .removeSlot{font-size:12px;margin:auto;color:#934450;background:none}
+.focusDay{color:#4556dc}
 </style><body><div style="padding:9px;text-align:center;background:#fff0c8">โหมดออฟไลน์ • ข้อมูลสมมติเท่านั้น • ไม่ส่ง LINE • บันทึกในเบราว์เซอร์นี้ <button onclick="if(confirm('ล้างรายการทดสอบทั้งหมด?')){localStorage.removeItem(storageKey);location.reload()}">เริ่มใหม่</button></div><header></header><main></main><dialog></dialog><script>/**
  * @license lucide v1.94.0 - ISC
  *
@@ -105,9 +116,33 @@ async function api(op,x={}){
  let today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Bangkok'})
  let {people,lessons,subs,leave}=s
  function check(ok,msg='ตรวจสอบข้อมูลอีกครั้ง'){if(!ok)throw Error(msg)}
+ s.accounts??={admin:{login:'admin'},demo3:{login:'teacher'}}
+ const accounts=s.accounts
+ async function digest(password,salt){
+  const bytes=new TextEncoder()
+  const key=await crypto.subtle.importKey('raw',bytes.encode(password),'PBKDF2',false,['deriveBits'])
+  const hash=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:bytes.encode(salt),iterations:600000},key,256)
+  return btoa(String.fromCharCode(...new Uint8Array(hash)))
+ }
+ async function valid(a,p){return a.hash?await digest(p,a.salt)===a.hash:p==='demo'}
+ const norm=v=>v.trim().toLowerCase()
  if(op==='login'){
- check(['admin','teacher'].includes(x.login)&&x.password==='demo','ใช้ admin หรือ teacher และรหัส demo')
- viewer=x.login==='admin'?'admin':'demo3'
+  const id=keys(accounts).find(k=>norm(accounts[k].login)===norm(x.login))
+  check(id&&await valid(accounts[id],x.password),'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง')
+  viewer=id
+ }
+ if(op==='credentials'){
+  const a=accounts[viewer]
+  check(a&&await valid(a,x.current),'รหัสผ่านปัจจุบันไม่ถูกต้อง')
+  check(x.username.trim().length>=3&&!/\s/.test(x.username.trim()),'ใช้ชื่ออย่างน้อย 3 ตัว ไม่มีช่องว่าง')
+  check(!keys(accounts).some(k=>k!==viewer&&norm(accounts[k].login)===norm(x.username)),'ชื่อผู้ใช้นี้มีแล้ว')
+  check(x.next===x.repeat,'รหัสผ่านใหม่ไม่ตรงกัน')
+  if(x.next){
+   check(x.next.length>=10,'ใช้รหัสผ่านใหม่อย่างน้อย 10 ตัว')
+   a.salt=crypto.randomUUID()
+   a.hash=await digest(x.next,a.salt)
+  }
+  a.login=x.username.trim()
  }
  if(op==='logout')viewer=null
  let admin=viewer==='admin'
@@ -134,7 +169,7 @@ async function api(op,x={}){
  }
  if(op==='free'||op==='sub'){
  let l=lessons.find(l=>l.id==x.lesson)
- check(l&&!subs.some(v=>v.lesson===l.id&&v.date===x.date),'คาบซ้ำ')
+ check(l&&weekDate(+l.day)===x.date&&!subs.some(v=>v.lesson===l.id&&v.date===x.date),'คาบซ้ำ')
  let ids=keys(people).filter(u=>people[u].role==='ครู'&&!lessons.some(v=>v.uid===u&&v.day===l.day&&v.slot===l.slot)&&!subs.some(v=>v.date===x.date&&v.slot===l.slot&&v.sub===u)&&!leave.some(v=>v.uid===u&&v.state==='อนุมัติ'&&v.from<=x.date&&v.to>=x.date))
  if(op==='free')return {ids}
  check(ids.includes(x.uid))
@@ -142,7 +177,7 @@ async function api(op,x={}){
  }
  localStorage.setItem(storageKey,JSON.stringify(s))
  for(let p of Object.values(people))Object.assign(p,{age:duration(p.birth,today),years:duration(p.start,today),left:duration(today,p.exp),remaining:duration(today,p.end)})
- return {...s,today,admin,me:viewer,leave:leave.filter(v=>admin||v.uid===viewer)}
+ return {...s,username:accounts[viewer]?.login,today,admin,me:viewer,leave:leave.filter(v=>admin||v.uid===viewer)}
 }
 async function run(op='get',x={}){
  try{
@@ -159,7 +194,7 @@ function form(title,op,body,submit='บันทึก'){
  $('dialog form').onsubmit=e=>{e.preventDefault();run(op,Object.fromEntries(new FormData(e.target)))}
  modal.showModal();paint()
 }
-function login(){form('เข้าสู่ระบบ','login','<p>ใช้ admin หรือ teacher รหัสผ่าน demo</p>'+field('login','ชื่อผู้ใช้')+field('password','รหัสผ่าน','password'),'เข้าสู่ระบบ')}
+function login(){form('เข้าสู่ระบบ','login','<p>บัญชีเริ่มต้น admin หรือ teacher รหัสผ่าน demo</p>'+field('login','ชื่อผู้ใช้')+field('password','รหัสผ่าน','password'),'เข้าสู่ระบบ')}
 let titles=['แดชบอร์ด','ตารางสอน','จัดสอนแทน','ข้อมูลพื้นฐาน','ค้นหาข้อมูลบุคลากร'],icons=['layout-dashboard','calendar-days','calendar-sync','contact']
 function go(n){page=n;query='';render();window.scrollTo(0,0)}
 function render(){
@@ -203,18 +238,50 @@ function search(){return `<article><h2>ค้นหาครูและบุ�
 function results(){let full=page==4
  return table('ชื่อ - สกุล|อายุ|อายุราชการ|ใบอนุญาตครู'+(full?' หมดอายุ':' คงเหลือ')+'|ใบอนุญาตผู้บริหาร'+(full?' หมดอายุ':' คงเหลือ'),keys(P).filter(u=>P[u].name.includes(query)).map(u=>{let p=P[u];return ['<div class="line">'+avatar(u)+nameOf(u)+'</div>',p.age,p.years,full?date(p.exp):p.left,full?date(p.end):p.remaining]}),'ไม่พบรายชื่อ')}
 const weekdays=['','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์','อาทิตย์'],slots=Array.from({length:12},(_,i)=>i+1)
-function schedule(){
- let rooms=[...new Set(D.lessons.map(l=>l.room))].sort()
- let ls=D.lessons.filter(l=>mine?l.uid==D.me:!room||l.room==room).sort((a,b)=>a.day-b.day||a.slot-b.slot)
- return `<article><div class=line>${btn('ทั้งโรงเรียน','mine=false;room=\'\';render()','school',mine?'':'active')}${D.me&&!D.admin?btn('ตารางของฉัน','mine=true;render()','user',mine?'active':''):''}${!mine?`<select onchange="room=this.value;render()">${options(Object.fromEntries(['',...rooms].map(r=>[r,r||'ทุกชั้นเรียน'])),room)}</select>`:''}${D.admin?btn('เพิ่มคาบเรียน','lesson()','plus','primary'):''}${btn('จัดสอนแทน','go(2)','calendar-sync')}</div>
- ${(mine||room||!rooms.length?['']:rooms).map(r=>`<h3 class=panel>${esc(r||room)}</h3>`+table('วัน|คาบ|ชั้นเรียน|วิชา|ครูผู้สอน'+(D.admin?'|จัดการ':''),ls.filter(l=>!r||l.room==r).map(l=>[weekdays[l.day],l.slot,esc(l.room),esc(l.subject),nameOf(l.uid),...(D.admin?[btn('',`if(confirm('ลบคาบเรียนนี้?'))run('delete',{id:${l.id}})`,'trash-2')]:[])]),'ยังไม่มีคาบเรียน')).join('')}</article>`+(mine?'<article class=panel><h2>งานสอนแทนของฉัน</h2>'+subTable('')+'</article>':'')
+function offsetDate(n){
+ const t=new Date(day+'T00:00:00Z')
+ t.setUTCDate(t.getUTCDate()+n)
+ return t.toISOString().slice(0,10)
+}
+function weekDate(i){return offsetDate(i-(new Date(day+'T00:00:00Z').getUTCDay()||7))}
+function weekNav(){
+ return '<div class="line panel">'+btn('สัปดาห์ก่อน','day=offsetDate(-7);render()','chevron-left')+
+ '<input aria-label="เลือกสัปดาห์" type=date value="'+day+'" onchange="if(this.value){day=this.value;render()}">'+btn('วันนี้','day=D.today;render()')+btn('สัปดาห์ถัดไป','day=offsetDate(7);render()','chevron-right')+'</div>'
+}
+function grid(items,sub,personal=false){
+ const max=Math.max(8,...items.map(l=>+l.slot))
+ const columns=slots.slice(0,max)
+ const days=[1,2,3,4,5,6,7].filter(i=>i<6||items.some(l=>+l.day===i)||weekDate(i)===day)
+ function cell(l,d){
+  const alt=D.subs.find(v=>v.lesson===l.id&&v.date===d)
+  let text='<b>'+esc(l.subject)+'</b><small>'+esc(l.room)+'</small>'+nameOf(l.uid)
+  if(alt)text+='<strong>สอนแทนโดย<br>'+nameOf(alt.sub)+'</strong>'
+  const action=D.admin&&!alt
+  const card=action?btn(text+'<small>＋ จัดสอนแทน</small>',"day='"+d+"';assign("+l.id+")",'','period'):'<div class="period '+(alt?'assigned':'')+'">'+text+'</div>'
+  return card+(D.admin&&!sub?btn('ลบคาบ',"if(confirm('ลบคาบนี้จากตารางประจำสัปดาห์?'))run('delete',{id:"+l.id+"})",'','text removeSlot'):'')
+ }
+ return '<div class=week>'+table('วัน / คาบ|'+columns.map(n=>'คาบ '+n).join('|'),days.map(i=>{
+  let d=weekDate(i)
+  return ['<div class="'+(d===day?'focusDay':'')+'">'+weekdays[i]+'<small>'+date(d)+'</small></div>',...columns.map(n=>items.filter(l=>l.day==i&&l.slot==n).map(l=>cell(l,d)).join('')||'—')]
+ }))+'</div>'
+}
+function weekly(sub=false){
+ const personal=!sub&&mine
+ const rooms=[...new Set(D.lessons.map(l=>l.room))].sort()
+ if(!rooms.includes(room))room=''
+ const tabs=sub?'':btn('ทั้งโรงเรียน',"mine=false;room='';render()",'school',personal?'':'active')+(D.me&&!D.admin?btn('ตารางของฉัน','mine=true;render()','user',personal?'active':''):'')
+ const filter=personal?'':'<select aria-label="ชั้นเรียน" onchange="room=this.value;render()">'+options(Object.fromEntries(['',...rooms].map(r=>[r,r||'ทุกชั้นเรียน'])),room)+'</select>'
+ const content=personal?'<h3 class=panel>'+nameOf(D.me)+'</h3>'+grid(D.lessons.filter(l=>l.uid===D.me||D.subs.some(v=>v.lesson===l.id&&v.sub===D.me&&v.date===weekDate(+l.day))),false,true):
+ rooms.filter(r=>!room||room===r).map(r=>'<h3 class=panel>ชั้น '+esc(r)+'</h3>'+grid(D.lessons.filter(l=>l.room===r),sub)).join('')
+ return '<article><div class=line>'+tabs+filter+(D.admin?btn('เพิ่มคาบเรียน','lesson()','plus','primary'):'')+(sub?'':btn('จัดสอนแทน','go(2)','calendar-sync'))+'</div>'+weekNav()+'<p>'+(D.admin?'กดช่องวิชาเพื่อเลือกครูสอนแทนตามวันที่ในแถว • ':'')+'ช่องสีเขียวแสดงคาบที่จัดสอนแทนแล้ว</p>'+(content||'ยังไม่มีคาบเรียน')+'</article>'
+}
+function schedule(){return weekly()}
+function subPage(){return weekly(true)}
+function myAccount(){
+ form('บัญชีของฉัน','credentials','<p>แก้เฉพาะบัญชีทดลองในเบราว์เซอร์นี้ ไม่เปลี่ยนบัญชี WordPress กรุณาใช้รหัสสมมติ</p>'+field('username','ชื่อผู้ใช้','text',D.username)+field('current','รหัสผ่านปัจจุบัน','password')+field('next','รหัสใหม่อย่างน้อย 10 ตัว (เว้นว่างเพื่อใช้รหัสเดิม)','password','',false)+field('repeat','ยืนยันรหัสผ่านใหม่','password','',false))
 }
 function lesson(){form('เพิ่มคาบเรียน','lesson',select('day','วัน',Object.fromEntries(weekdays.map((d,i)=>[i,d]).slice(1)))+select('slot','คาบ',Object.fromEntries(slots.map(i=>[i,i])))+field('room','ชั้นเรียน เช่น ป.1/1')+field('subject','วิชา')+select('uid','ครูผู้สอน',names(keys(P))))}
 function subTable(d){return table((d?'':'วันที่|')+'คาบ|ชั้นเรียน|วิชา|ครูประจำคาบ|ครูสอนแทน',D.subs.filter(s=>d?s.date==d:s.sub==D.me).sort((a,b)=>a.date.localeCompare(b.date)||a.slot-b.slot).map(s=>[...(d?[]:[date(s.date)]),s.slot,esc(s.room),esc(s.subject),nameOf(s.uid),nameOf(s.sub)]),'ยังไม่มีรายการสอนแทน')}
-function subPage(){
- let w=new Date(day+'T12:00').getDay()||7
- return `<article><div class=row><div class=line><input type=date value="${day}" onchange="if(this.value){day=this.value;render()}">${btn('วันนี้','day=D.today;render()')}</div>${D.admin?btn('เพิ่มคาบเรียน','lesson()','plus','primary'):''}</div>${subTable(day)}</article>`+(D.admin?'<article class=panel><h2>เลือกคาบเพื่อจัดสอนแทน</h2>'+table('คาบ|ชั้นเรียน|วิชา|ครูประจำคาบ|จัดการ',D.lessons.filter(l=>l.day==w&&!D.subs.some(s=>s.lesson==l.id&&s.date==day)).sort((a,b)=>a.slot-b.slot).map(l=>[l.slot,esc(l.room),esc(l.subject),nameOf(l.uid),btn('จัดสอนแทน','assign('+l.id+')','plus','active')]),'ไม่มีคาบที่ต้องจัดเพิ่มในวันนี้')+'</article>':'')
-}
 async function assign(id){
  try{let {ids}=await api('free',{date:day,lesson:id})
  if(!ids.length)return alert('ไม่มีครูว่าง')
@@ -227,7 +294,7 @@ const isDate=k=>['birth','start','exp','end'].includes(k)
 function profile(){
  uid=D.admin?uid||keys(P)[0]:D.me
  let p=P[uid],list=D.leave.filter(v=>v.uid==uid),approved=list.filter(v=>v.state=='อนุมัติ')
- return `<article><div class=row>${D.admin?`<select onchange="uid=this.value;render()">${options(names(keys(P)),uid)}</select>`:'<h2>'+nameOf(uid)+'</h2>'}<div class=line>${D.admin?'':''}${btn('แก้ไขข้อมูล','edit()','pencil','primary')}</div></div><div class="line personal">${avatar(uid)}<div><h3>${nameOf(uid)}</h3><small>${esc(p.role)}</small><div class=line><input hidden id=picture type=file accept="image/jpeg,image/png,image/webp" onchange="if(this.files.length)changePhoto(this.files[0])">${btn(p.photo?'เปลี่ยนรูป':'เพิ่มรูปประจำตัว',"document.getElementById('picture').click()","camera","text")}${p.photo?btn('ลบรูป','changePhoto()','trash-2'):''}</div><small>JPG, PNG หรือ WebP ไม่เกิน 5 MB • ใช้เฉพาะรูปสมมติ</small></div></div><div class=grid>${keys(labels).map(k=>`<div><small>${labels[k]}</small>${isDate(k)?date(p[k]):esc(p[k]||'—')}</div>`).join('')}</div></article><article class=panel><div class=row><h2>วันลาที่อนุมัติ ${approved.length} ครั้ง • ${approved.reduce((s,v)=>s+1+(Date.parse(v.to)-Date.parse(v.from))/86400000,0)} วัน</h2>${btn('บันทึกคำขอลา','leave()','plus','primary')}</div>${leaveTable(list)}</article>`+(D.admin?'<article class=panel><h2>อนุมัติวันลา • ทุกคน</h2>'+leaveTable(D.leave.filter(v=>v.state=='รออนุมัติ'),true)+'</article>':'')
+ return `<article><div class=row><b>บัญชีของฉัน • ${esc(D.username)}</b>${btn("เปลี่ยนชื่อผู้ใช้ / รหัสผ่าน","myAccount()","key","active")}</div></article><article class=panel><div class=row>${D.admin?`<select onchange="uid=this.value;render()">${options(names(keys(P)),uid)}</select>`:'<h2>'+nameOf(uid)+'</h2>'}<div class=line>${D.admin?'':''}${btn('แก้ไขข้อมูล','edit()','pencil','primary')}</div></div><div class="line personal">${avatar(uid)}<div><h3>${nameOf(uid)}</h3><small>${esc(p.role)}</small><div class=line><input hidden id=picture type=file accept="image/jpeg,image/png,image/webp" onchange="if(this.files.length)changePhoto(this.files[0])">${btn(p.photo?'เปลี่ยนรูป':'เพิ่มรูปประจำตัว',"document.getElementById('picture').click()","camera","text")}${p.photo?btn('ลบรูป','changePhoto()','trash-2'):''}</div><small>JPG, PNG หรือ WebP ไม่เกิน 5 MB • ใช้เฉพาะรูปสมมติ</small></div></div><div class=grid>${keys(labels).map(k=>`<div><small>${labels[k]}</small>${isDate(k)?date(p[k]):esc(p[k]||'—')}</div>`).join('')}</div></article><article class=panel><div class=row><h2>วันลาที่อนุมัติ ${approved.length} ครั้ง • ${approved.reduce((s,v)=>s+1+(Date.parse(v.to)-Date.parse(v.from))/86400000,0)} วัน</h2>${btn('บันทึกคำขอลา','leave()','plus','primary')}</div>${leaveTable(list)}</article>`+(D.admin?'<article class=panel><h2>อนุมัติวันลา • ทุกคน</h2>'+leaveTable(D.leave.filter(v=>v.state=='รออนุมัติ'),true)+'</article>':'')
 }
 function leaveTable(a,manage=false){return table('ชื่อ|ประเภท|ตั้งแต่|ถึง|สถานะ',a.map(v=>[nameOf(v.uid),esc(v.type),date(v.from),date(v.to),manage?`<div class=line>${btn('อนุมัติ',`run('approve',{id:${v.id},yes:true})`,'check','active')}${btn('ไม่อนุมัติ',`run('approve',{id:${v.id},yes:false})`)}</div>`:v.state]))}
 const hidden=()=>`<input hidden name=uid value="${uid}">`

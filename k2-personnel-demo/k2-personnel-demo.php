@@ -2,7 +2,7 @@
 /**
  * Plugin Name: K2 ระบบบุคลากร (ทดลอง)
  * Description: ทดลองระบบบุคลากรด้วยข้อมูลสมมติจากเมนูเครื่องมือ สำหรับผู้ดูแลเท่านั้น
- * Version: 1.1.1
+ * Version: 1.2.0
  * Requires at least: 5.8
  * Update URI: https://github.com/zxcasd121-design/k2-personnel-demo
  * Requires PHP: 7.4
@@ -35,7 +35,7 @@ add_action('admin_menu', function () {
             echo '</div>';
         }
         $url = add_query_arg('action', 'k2_personnel_preview', admin_url('admin-ajax.php'));
-        echo '<div class="wrap"><h1>K2 ระบบบุคลากร (ทดลอง)</h1><p>ใช้ข้อมูลสมมติเท่านั้น รายการคงอยู่ในเบราว์เซอร์เครื่องนี้จนกว่าจะล้างข้อมูล ไม่มีการส่ง LINE</p><p>ชื่อผู้ใช้ admin หรือ teacher รหัสผ่าน demo เฉพาะในหน้าทดลอง</p><a class="button button-primary" target="_blank" rel="noopener" href="' . esc_url($url) . '">เปิดระบบทดลอง</a></div>';
+        echo '<div class="wrap"><h1>K2 ระบบบุคลากร (ทดลอง)</h1><p>ใช้ข้อมูลสมมติเท่านั้น รายการคงอยู่ในเบราว์เซอร์เครื่องนี้จนกว่าจะล้างข้อมูล ไม่มีการส่ง LINE</p><p>ชื่อผู้ใช้เริ่มต้น admin หรือ teacher รหัสผ่าน demo เฉพาะในหน้าทดลอง</p><a class="button button-primary" target="_blank" rel="noopener" href="' . esc_url($url) . '">เปิดระบบทดลอง</a></div>';
     });
 });
 add_action('wp_ajax_k2_personnel_preview', function () {
