@@ -1,0 +1,19 @@
+name: Package WordPress plugin
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          grep -Fx " * Version: ${GITHUB_REF_NAME#v}" k2-personnel-demo/k2-personnel-demo.php
+          zip -qr k2-personnel-demo.zip k2-personnel-demo
+          gh release create "$GITHUB_REF_NAME" k2-personnel-demo.zip --verify-tag --title "K2 Demo $GITHUB_REF_NAME" --notes "WordPress demo with synthetic data"
